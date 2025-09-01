@@ -1,0 +1,236 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// User model for storing user information
+model User {
+  id          Int         @id @default(autoincrement())
+  userId      String      @unique // Unique identifier for the user, possibly from Auth0
+  name        String      // Full name of the user
+  email       String      @unique // Unique email address for the user
+  role        String      @default("user") // Role of the user, e.g., user, admin
+  orders      Order[]     // Orders placed by the user
+  reviews     Review[]    // Reviews written by the user
+  tryOnTasks  TryOnTask[] // Virtual try-on tasks initiated by the user
+  blogPosts   BlogPost[]  // Blog posts authored by the user
+  addresses   Address[]   // Addresses associated with the user
+  cart        Cart?       // The user's shopping cart
+  wishlist    Wishlist?   // The user's wishlist
+  createdAt   DateTime    @default(now()) // Timestamp when user was created
+  updatedAt   DateTime    @updatedAt // Timestamp when user was last updated
+}
+
+// Address model for storing user address details
+model Address {
+  id              Int      @id @default(autoincrement())
+  user            User     @relation(fields: [userId], references: [id]) // Relation to User model
+  userId          Int      // Foreign key to User
+  phone           String   // Contact phone number
+  addressLine1    String   // Primary address line (e.g., street, house number)
+  addressLine2    String?  // Secondary address line (e.g., apartment, suite)
+  pincode         String   // Postal code or ZIP code
+  state           String?  // State or region
+  country         String   // Country
+  addressType     String   @default("BILLING") // Type of address: BILLING or SHIPPING
+  isDefault       Boolean  @default(false) // Whether this is the default address for the user
+  shippingOrders  Order[]  @relation("ShippingAddress") // Orders where this address is used for shipping
+  billingOrders   Order[]  @relation("BillingAddress") // Orders where this address is used for billing
+  createdAt       DateTime @default(now()) // Timestamp when address was created
+  updatedAt       DateTime @updatedAt // Timestamp when address was last updated
+}
+
+// Product model for storing product information
+model Product {
+  id            Int          @id @default(autoincrement())
+  productId     String       @unique // Unique identifier for the product
+  name          String       // Product name
+  description   String       // Product description
+  price         Float        // Price of the product
+  image         String       // URL to the primary product image
+  color         String?      // Color of the product
+  discount      Float?       // Discount percentage for the product
+  brand         Brand?       @relation(fields: [brandId], references: [id]) // Relation to Brand model
+  brandId       Int?         // Foreign key to Brand
+  category      Category?    @relation(fields: [categoryId], references: [id])
+  categoryId    Int?
+  subcategory   Subcategory? @relation(fields: [subcategoryId], references: [id])
+  subcategoryId Int?
+  gender        Gender       @default(UNISEX) // Gender category for the product
+  clothingType  ClothingType @default(UPPER) // Type of clothing: UPPER, LOWER, FULL_BODY
+  stock         Int          @default(0) // Available stock for this product
+  orderItems    OrderItem[]  // Order items associated with this product
+  reviews       Review[]     // Reviews for this product
+  cartItems     CartItem[]
+  wishlistItems WishlistItem[]
+  createdAt     DateTime     @default(now()) // Timestamp when product was created
+  updatedAt     DateTime     @updatedAt // Timestamp when product was last updated
+}
+
+// Category model for storing product categories
+model Category {
+  id            Int           @id @default(autoincrement())
+  name          String        @unique
+  products      Product[]
+  subcategories Subcategory[]
+}
+
+// Subcategory model for storing product subcategories
+model Subcategory {
+  id         Int      @id @default(autoincrement())
+  name       String
+  category   Category @relation(fields: [categoryId], references: [id])
+  categoryId Int
+  products   Product[]
+}
+
+// Brand model for storing brand information
+model Brand {
+  id        Int       @id @default(autoincrement())
+  brandId   String    @unique // Unique identifier for the brand
+  name      String    // Brand name
+  logo      String?   // URL to the brand logo
+  products  Product[] // Products associated with this brand
+  createdAt DateTime  @default(now()) // Timestamp when brand was created
+  updatedAt DateTime  @updatedAt // Timestamp when brand was last updated
+}
+
+// Order model for storing order information
+model Order {
+  id                Int        @id @default(autoincrement())
+  orderId           String     @unique // Unique order number for tracking
+  user              User       @relation(fields: [userId], references: [id]) // Relation to User model
+  userId            Int        // Foreign key to User
+  orderItems        OrderItem[] // Items in this order
+  status            String     @default("PENDING") // Order status: PENDING, PROCESSING, SHIPPED, DELIVERED, CANCELLED
+  total             Float      // Total cost of the order
+  shippingAddress   Address?   @relation("ShippingAddress", fields: [shippingAddressId], references: [id]) // Shipping address
+  shippingAddressId Int?       // Foreign key to Address for shipping
+  billingAddress    Address?   @relation("BillingAddress", fields: [billingAddressId], references: [id]) // Billing address
+  billingAddressId  Int?       // Foreign key to Address for billing
+  shippingMethod    String?    // Shipping method, e.g., Standard, Express
+  shippingCost      Float?     // Cost of shipping
+  trackingNumber    String?    // Tracking number for the shipment
+  createdAt         DateTime   @default(now()) // Timestamp when order was created
+  updatedAt         DateTime   @updatedAt // Timestamp when order was last updated
+  shippedAt         DateTime?  // Timestamp when order was shipped
+  deliveredAt       DateTime?  // Timestamp when order was delivered
+}
+
+// OrderItem model for storing individual items within an order
+model OrderItem {
+  id          Int      @id @default(autoincrement())
+  order       Order    @relation(fields: [orderId], references: [id]) // Relation to Order model
+  orderId     Int      // Foreign key to Order
+  product     Product  @relation(fields: [productId], references: [id]) // Relation to Product model
+  productId   Int      // Foreign key to Product
+  quantity    Int      // Quantity of the product ordered
+  price       Float    // Price of the product at the time of order
+  discount    Float?   // Discount applied to this item, if any
+  subtotal    Float?   // Price * quantity - discount
+  status      String?  // Status of this item, e.g., SHIPPED, DELIVERED
+  createdAt   DateTime @default(now()) // Timestamp when order item was created
+  updatedAt   DateTime @updatedAt // Timestamp when order item was last updated
+}
+
+// Review model for storing product reviews by users
+model Review {
+  id        Int      @id @default(autoincrement())
+  product   Product  @relation(fields: [productId], references: [id]) // Relation to Product model
+  productId Int      // Foreign key to Product
+  user      User     @relation(fields: [userId], references: [id]) // Relation to User model
+  userId    Int      // Foreign key to User
+  rating    Int      // Rating given by the user (1-5)
+  comment   String?  // Optional comment or review text
+  createdAt DateTime @default(now()) // Timestamp when review was created
+  updatedAt DateTime @updatedAt // Timestamp when review was last updated
+}
+
+// BlogPost model for storing blog posts authored by users
+model BlogPost {
+  id        Int      @id @default(autoincrement())
+  title     String   // Title of the blog post
+  content   String   // Content of the blog post
+  author    User     @relation(fields: [authorId], references: [id]) // Relation to User model
+  authorId  Int      // Foreign key to User
+  createdAt DateTime @default(now()) // Timestamp when blog post was created
+  updatedAt DateTime @updatedAt // Timestamp when blog post was last updated
+}
+
+// TryOnTask model for storing virtual try-on tasks
+model TryOnTask {
+  id              Int      @id @default(autoincrement())
+  user            User     @relation(fields: [userId], references: [id]) // Relation to User model
+  userId          Int      // Foreign key to User
+  modelImage      String   // URL or path to the model image
+  clothImage      String   // URL or path to the clothing image
+  clothType       ClothingType // Type of clothing for try-on
+  taskId          String   @unique // Unique identifier for the task
+  status          String   @default("CREATED") // Task status: CREATED, IN_PROGRESS, COMPLETED, FAILED
+  progress        Int      @default(0) // Progress percentage of the task
+  downloadUrl     String?  // URL to download the result of the try-on
+  error           String?  // Error message if the task failed
+  createdAt       DateTime @default(now()) // Timestamp when task was created
+  startedAt       DateTime? // Timestamp when task processing started
+  completedAt     DateTime? // Timestamp when task was completed or failed
+  updatedAt       DateTime @updatedAt // Timestamp when task was last updated
+}
+
+// Cart model for storing user's shopping cart
+model Cart {
+  id        Int        @id @default(autoincrement())
+  user      User       @relation(fields: [userId], references: [id])
+  userId    Int        @unique
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// CartItem model for storing items in a cart
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  cart      Cart     @relation(fields: [cartId], references: [id])
+  cartId    Int
+  product   Product  @relation(fields: [productId], references: [id])
+  productId Int
+  quantity  Int
+  createdAt DateTime @default(now())
+}
+
+// Wishlist model for storing user's wishlist
+model Wishlist {
+  id        Int            @id @default(autoincrement())
+  user      User           @relation(fields: [userId], references: [id])
+  userId    Int            @unique
+  items     WishlistItem[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+// WishlistItem model for storing items in a wishlist
+model WishlistItem {
+  id         Int      @id @default(autoincrement())
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id])
+  wishlistId Int
+  product    Product  @relation(fields: [productId], references: [id])
+  productId  Int
+  createdAt  DateTime @default(now())
+}
+
+// Enum for gender categories
+enum Gender {
+  MALE
+  FEMALE
+  UNISEX
+}
+
+// Enum for clothing types
+enum ClothingType {
+  UPPER
+  LOWER
+  FULL_BODY
+}
